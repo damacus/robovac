@@ -34,18 +34,19 @@ def test_t2080a_is_a_registered_standalone_model() -> None:
     assert not issubclass(T2080A, T2080)
 
 
-def test_t2080a_exposes_only_confirmed_features() -> None:
+def test_t2080a_exposes_only_supported_features() -> None:
     expected = (
         VacuumEntityFeature.STATE
         | VacuumEntityFeature.START
         | VacuumEntityFeature.PAUSE
         | VacuumEntityFeature.STOP
+        | VacuumEntityFeature.RETURN_HOME
         | VacuumEntityFeature.FAN_SPEED
     )
 
     assert T2080A.homeassistant_features == expected
     assert T2080A.robovac_features == 0
-    assert not expected & VacuumEntityFeature.RETURN_HOME
+    assert expected & VacuumEntityFeature.RETURN_HOME
     assert not expected & VacuumEntityFeature.LOCATE
     assert not expected & VacuumEntityFeature.CLEAN_SPOT
     assert not expected & VacuumEntityFeature.SEND_COMMAND
@@ -70,12 +71,14 @@ def test_t2080a_protocol_and_exact_command_surface() -> None:
     assert init.call_args.kwargs["version"] == (3, 3)
     assert set(robovac.model_details.commands) == {
         RobovacCommand.START_PAUSE,
+        RobovacCommand.RETURN_HOME,
         RobovacCommand.STATUS,
         RobovacCommand.FAN_SPEED,
         RobovacCommand.BATTERY,
     }
     assert robovac.getDpsCodes() == {
-        "START_PAUSE": "160",
+        "START_PAUSE": "152",
+        "RETURN_HOME": "152",
         "STATUS": "153",
         "FAN_SPEED": "158",
         "BATTERY_LEVEL": "8",
@@ -85,8 +88,9 @@ def test_t2080a_protocol_and_exact_command_surface() -> None:
 def test_t2080a_values_and_readback() -> None:
     robovac = _t2080a_robovac()
 
-    assert robovac.getRoboVacCommandValue(RobovacCommand.START_PAUSE, "start") is True
-    assert robovac.getRoboVacCommandValue(RobovacCommand.START_PAUSE, "pause") is False
+    assert robovac.getRoboVacCommandValue(RobovacCommand.START_PAUSE, "start") == "BBoCCAE="
+    assert robovac.getRoboVacCommandValue(RobovacCommand.START_PAUSE, "pause") == "AggN"
+    assert robovac.getRoboVacCommandValue(RobovacCommand.RETURN_HOME, "return") == "AggG"
     assert robovac.getFanSpeeds() == ["Quiet", "Standard", "Turbo", "Max"]
     assert [
         robovac.getRoboVacHumanReadableValue(RobovacCommand.STATUS, value)
@@ -154,16 +158,22 @@ async def test_t2080a_command_payloads(mock_vacuum_data) -> None:
         entity = RoboVacEntity(data)
 
     await entity.async_start()
-    robovac.async_set.assert_awaited_once_with({"160": True})
+    # DPS 160 is Find Robot: movement commands must never write it.
+    robovac.async_set.assert_awaited_once_with({"152": "BBoCCAE="})
     assert entity._attr_mode is None
 
     robovac.async_set.reset_mock()
     await entity.async_pause()
-    robovac.async_set.assert_awaited_once_with({"160": False})
+    robovac.async_set.assert_awaited_once_with({"152": "AggN"})
 
     robovac.async_set.reset_mock()
     await entity.async_stop()
-    robovac.async_set.assert_awaited_once_with({"160": False})
+    robovac.async_set.assert_awaited_once_with({"152": "AggN"})
+
+    robovac.async_set.reset_mock()
+    await entity.async_return_to_base()
+    # Return uses the same control DPS; do not add a boolean or mode write.
+    robovac.async_set.assert_awaited_once_with({"152": "AggG"})
 
     robovac.async_set.reset_mock()
     robovac._dps = {}

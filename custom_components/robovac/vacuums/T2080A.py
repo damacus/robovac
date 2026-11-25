@@ -14,14 +14,23 @@ class T2080A(RobovacModelDetails):
         | VacuumEntityFeature.START
         | VacuumEntityFeature.PAUSE
         | VacuumEntityFeature.STOP
+        | VacuumEntityFeature.RETURN_HOME
         | VacuumEntityFeature.FAN_SPEED
     )
     robovac_features = 0
     protocol_version = (3, 3)
     commands = {
         RobovacCommand.START_PAUSE: {
-            "code": 160,
-            "values": {"start": True, "pause": False},
+            # DPS 160 is Find Robot, not a cleaning toggle. DPS 152 accepts
+            # length-prefixed ModeCtrlRequest protobufs: AutoClean once
+            # (force_mapping=false), or PAUSE_TASK (method 13).
+            "code": 152,
+            "values": {"start": "BBoCCAE=", "pause": "AggN"},
+        },
+        RobovacCommand.RETURN_HOME: {
+            # ModeCtrlRequest method 6 (START_GOHOME).
+            "code": 152,
+            "values": {"return": "AggG"},
         },
         RobovacCommand.STATUS: {
             # DPS 6 contains elapsed cleaning minutes on this S1 Pro.
@@ -44,5 +53,6 @@ class T2080A(RobovacModelDetails):
             },
         },
         RobovacCommand.BATTERY: {"code": 8},
+
     }
     activity_mapping = dict(T2080.activity_mapping)
