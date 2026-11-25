@@ -75,6 +75,7 @@ def test_t2080a_protocol_and_exact_command_surface() -> None:
         RobovacCommand.STATUS,
         RobovacCommand.FAN_SPEED,
         RobovacCommand.BATTERY,
+        RobovacCommand.CLEAN_PARAM,
     }
     assert robovac.getDpsCodes() == {
         "START_PAUSE": "152",
@@ -82,6 +83,7 @@ def test_t2080a_protocol_and_exact_command_surface() -> None:
         "STATUS": "153",
         "FAN_SPEED": "158",
         "BATTERY_LEVEL": "8",
+        "CLEAN_PARAM": "154",
     }
 
 

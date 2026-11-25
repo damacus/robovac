@@ -97,19 +97,22 @@ async def async_setup_entry(
                 )
             )
         expose_config = getattr(model_class, "expose_config_entities", False)
+        expose_clean_type = getattr(model_class, "expose_clean_type_select", False)
         expose_dps = getattr(model_class, "expose_dps_entities", False)
         if (expose_config or expose_dps) and RobovacCommand.FAN_SPEED in commands:
             entities.append(RobovacFanSpeedSelect(item))
 
-        if not expose_config:
+        if not (expose_config or expose_clean_type):
             continue
         if RobovacCommand.CLEAN_PARAM in commands:
             dps = str(commands[RobovacCommand.CLEAN_PARAM]["code"])
             clean_keys: tuple[str, ...] = getattr(
                 model_class, "clean_type_select_keys", _DEFAULT_CLEAN_TYPE_KEYS
             )
-            entities.append(RobovacCleanTypeSelect(item, dps, clean_keys))
-            entities.append(RobovacMopLevelSelect(item, dps))
+            labels = getattr(model_class, "clean_type_select_labels", {})
+            entities.append(RobovacCleanTypeSelect(item, dps, clean_keys, labels))
+            if expose_config:
+                entities.append(RobovacMopLevelSelect(item, dps))
         if getattr(model_class, "expose_room_select", False):
             entities.append(RobovacRoomSelect(item))
 
@@ -195,11 +198,17 @@ class RobovacCleanTypeSelect(_RobovacSelectEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:broom"
 
-    def __init__(self, item: dict, dps_code: str, clean_type_keys: tuple[str, ...]) -> None:
+    def __init__(
+        self,
+        item: dict,
+        dps_code: str,
+        clean_type_keys: tuple[str, ...],
+        labels: dict[str, str] | None = None,
+    ) -> None:
         self.robovac_id = item[CONF_ID]
         self._dps_code = dps_code
         self._snake_to_label = {
-            k: _CLEAN_TYPE_LABELS_ALL[k]
+            k: (labels or {}).get(k, _CLEAN_TYPE_LABELS_ALL[k])
             for k in clean_type_keys
             if k in _CLEAN_TYPE_LABELS_ALL
         }

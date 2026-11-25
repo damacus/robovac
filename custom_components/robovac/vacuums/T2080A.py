@@ -19,6 +19,10 @@ class T2080A(RobovacModelDetails):
     )
     robovac_features = 0
     protocol_version = (3, 3)
+    expose_clean_type_select = True
+    clean_type_select_keys = ("sweep_only", "sweep_and_mop")
+    clean_type_select_labels = {"sweep_only": "Vacuum only"}
+    clean_param_uses_requests = True
     commands = {
         RobovacCommand.START_PAUSE: {
             # DPS 160 is Find Robot, not a cleaning toggle. DPS 152 accepts
@@ -53,6 +57,15 @@ class T2080A(RobovacModelDetails):
             },
         },
         RobovacCommand.BATTERY: {"code": 8},
-
+        RobovacCommand.CLEAN_PARAM: {
+            "code": 154,
+            # CleanParamRequest: global (field 1) and area (field 2) clean_type.
+            # Include the empty CleanType message for SWEEP_ONLY=0. Do not
+            # echo CleanParamResponse's deprecated CleanTimes or running state.
+            "values": {
+                "sweep_only": "CAoCCgASAgoA",
+                "sweep_and_mop": "DAoECgIIAhIECgIIAg==",
+            },
+        },
     }
     activity_mapping = dict(T2080.activity_mapping)

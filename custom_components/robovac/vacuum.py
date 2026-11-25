@@ -919,12 +919,20 @@ class RoboVacEntity(StateVacuumEntity):
         try:
             await self.vacuum.async_get()
             if self.vacuum.model_code == "T2080A":
-                status = await self.hass.async_add_executor_job(
-                    self._fetch_s1_status_from_cloud_sync
+                cloud_dps = await self.hass.async_add_executor_job(
+                    self._fetch_s1_dps_from_cloud_sync
                 )
-                # Local 3.3 telemetry omits work status. Clear stale status
-                # after a failed cloud read rather than retaining docked.
-                self.vacuum._dps["153"] = status
+                # Local 3.3 telemetry omits work status and clean parameters.
+                # Reuse one cloud read and clear stale values on failure.
+                for code in ("153", "154"):
+                    self.vacuum._dps[code] = cloud_dps.get(code)
+                if not cloud_dps.get("154"):
+                    self._attr_clean_type = None
+                    self._attr_clean_type_label = None
+                    self._attr_mop_level = None
+                    self._attr_edge_hugging_mopping = None
+                    self._attr_clean_carpet = None
+                    self._last_clean_param_data = None
             self.update_failures = 0
             self.update_entity_values()
             _LOGGER.debug("Successfully updated vacuum %s", self._attr_name)
@@ -1439,22 +1447,25 @@ class RoboVacEntity(StateVacuumEntity):
             phone_code=country_code,
         )
 
-    def _fetch_s1_status_from_cloud_sync(self) -> str | None:
-        """Read S1 Pro work status omitted from local protocol 3.3 telemetry."""
+    def _fetch_s1_dps_from_cloud_sync(self) -> dict[str, str]:
+        """Read S1 Pro status/settings omitted from local 3.3 telemetry."""
         try:
             if self._s1_status_session is None:
                 self._s1_status_session = self._build_tuya_session_sync()
             if self._s1_status_session is None:
-                return None
+                return {}
             device = self._s1_status_session.get_device(str(self.unique_id))
             if not device.get("isOnline", False):
-                return None
-            status = device.get("dps", {}).get("153")
-            return status if isinstance(status, str) and status else None
+                return {}
+            dps = device.get("dps", {})
+            return {
+                code: dps[code] for code in ("153", "154")
+                if isinstance(dps.get(code), str) and dps[code]
+            }
         except Exception:
             self._s1_status_session = None
             _LOGGER.warning("S1 Pro cloud status unavailable for %s", self.name)
-            return None
+            return {}
 
     def _fetch_t2320_dps_from_cloud_sync(self) -> dict[str, Any]:
         session = self._build_tuya_session_sync()
@@ -1747,12 +1758,28 @@ class RoboVacEntity(StateVacuumEntity):
         mop_level: str | None = None,
         edge_hugging_mopping: bool | None = None,
     ) -> None:
-        """Write DPS 154 by patching the current protobuf payload."""
+        """Write DPS 154 using the model's request mapping or protobuf patch."""
         if self.vacuum is None:
             raise HomeAssistantError("Vacuum not initialized")
         if RobovacCommand.CLEAN_PARAM not in self.vacuum.getSupportedCommands():
             raise HomeAssistantError("Clean parameters are not supported on this model")
         dps = self.get_dps_code("CLEAN_PARAM")
+        if getattr(self.vacuum.model_details, "clean_param_uses_requests", False):
+            supported = getattr(self.vacuum.model_details, "clean_type_select_keys", ())
+            if (
+                not isinstance(clean_type, str)
+                or clean_type not in supported
+                or mop_level is not None
+                or edge_hugging_mopping is not None
+            ):
+                raise HomeAssistantError("Unsupported cleaning mode or setting on this model")
+            request = self.vacuum.getRoboVacCommandValue(
+                RobovacCommand.CLEAN_PARAM, clean_type
+            )
+            await self.vacuum.async_set({dps: request})
+            # A request has a different schema from a response. Keep telemetry
+            # untouched until the next device/cloud report confirms the mode.
+            return
         raw = self.tuyastatus.get(dps) if self.tuyastatus else None
         if raw is None or raw == "":
             raw = getattr(self.vacuum.model_details, "default_clean_param_dps154", None)

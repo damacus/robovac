@@ -60,6 +60,18 @@ After cleaning, the observed mop-washing payload reports `docked`.
 An offline device, a failed cloud status read, or an unrecognized payload
 reports `unknown` rather than retaining a stale `docked` state.
 
+### S1 Pro T2080A Cleaning Modes
+
+The **Clean type** select offers **Vacuum only** and **Vacuum and mop**.
+Choose a mode, then press Start to clean. Changing the mode does not start
+a cleaning job or write suction, water-level, or carpet settings.
+
+The select reads DPS 154 in the same cloud poll used for work status. A
+change is displayed when telemetry confirms it, which can take one polling
+interval. Missing settings or a failed cloud read clear the displayed mode.
+Mode writes use a CleanParamRequest; the read-only CleanParamResponse is
+not copied back to the robot.
+
 ## Getting Help
 
 If you're still having issues:
