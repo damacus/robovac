@@ -75,6 +75,7 @@ async def test_async_return_to_base(mock_robovac, mock_vacuum_data) -> None:
     [
         ("T2190", {"101": True}),
         ("T2193", {"101": True}),
+        ("T2194", {"101": True}),
         ("T2259", {"101": True}),
         ("T2275", {"153": "AggB"}),
         ("T2351", {"153": True}),
