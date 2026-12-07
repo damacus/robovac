@@ -559,7 +559,7 @@ class RoboVacEntity(StateVacuumEntity):
             return VacuumActivity.RETURNING
         # These models translate DPS 15 before it reaches this property. Their
         # MODE remains "auto" after pause/return, so status must take precedence.
-        if self.model_code in {"T2181", "T2261"} and self._attr_tuya_state is not None:
+        if self.model_code in {"T2118", "T2181", "T2261"} and self._attr_tuya_state is not None:
             status = str(self._attr_tuya_state).casefold()
             if status == "standby":
                 if (
