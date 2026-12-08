@@ -21,8 +21,12 @@ def mock_t2118_robovac() -> RoboVac:
 
 
 def test_t2118_mode_command_values(mock_t2118_robovac) -> None:
-    """Test T2118 MODE command value mappings."""
-    assert mock_t2118_robovac.getRoboVacCommandValue(RobovacCommand.MODE, "auto") == "Auto"
+    """Test T2118 MODE command value mappings.
+
+    The 30C ignores DPS 5 "Auto" (it accepts "Spot", "Edge" and "SmallRoom"),
+    so auto cleaning must send lowercase "auto", as the device reports in state.
+    """
+    assert mock_t2118_robovac.getRoboVacCommandValue(RobovacCommand.MODE, "auto") == "auto"
     assert mock_t2118_robovac.getRoboVacCommandValue(RobovacCommand.MODE, "small_room") == "SmallRoom"
     assert mock_t2118_robovac.getRoboVacCommandValue(RobovacCommand.MODE, "spot") == "Spot"
     assert mock_t2118_robovac.getRoboVacCommandValue(RobovacCommand.MODE, "edge") == "Edge"
