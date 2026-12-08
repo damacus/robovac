@@ -569,9 +569,7 @@ class RoboVacEntity(StateVacuumEntity):
                 ):
                     return VacuumActivity.PAUSED
                 return VacuumActivity.IDLE
-            # "Recharge needed" is reported when the battery runs low and the
-            # robot heads back to its dock.
-            if status in ("returning to dock", "recharge needed"):
+            if status == "returning to dock":
                 return VacuumActivity.RETURNING
         if self._attr_tuya_state is None or self._attr_tuya_state == 0:
             if return_progress_activity is not None:
