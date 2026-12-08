@@ -96,3 +96,26 @@ def test_t2118_stopped_after_spot_clean_is_idle() -> None:
     entity.update_entity_values()
     assert entity.tuya_state == "Standby"
     assert entity.activity == VacuumActivity.IDLE
+
+
+def test_t2118_recharge_needed_is_returning() -> None:
+    """A 30C low on battery reports "Recharge needed" and heads for its dock.
+
+    It was shown as cleaning, like the other translated statuses.
+    """
+    data = {
+        CONF_NAME: "Test vacuum",
+        CONF_ID: "test-vacuum",
+        CONF_MODEL: "T2118",
+        CONF_IP_ADDRESS: "192.0.2.1",
+        CONF_ACCESS_TOKEN: "test-key",
+        CONF_DESCRIPTION: "Test vacuum",
+        CONF_MAC: "00:00:00:00:00:00",
+    }
+    with patch("custom_components.robovac.robovac.TuyaDevice.__init__", return_value=None):
+        entity = RoboVacEntity(data)
+    assert entity.vacuum is not None
+    entity.vacuum._dps = {"2": False, "5": "auto", "15": "recharge_needed"}
+    entity.update_entity_values()
+    assert entity.tuya_state == "Recharge needed"
+    assert entity.activity == VacuumActivity.RETURNING
