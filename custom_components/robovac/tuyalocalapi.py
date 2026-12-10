@@ -1175,7 +1175,10 @@ class TuyaDevice:
 
         if self.writer is not None:
             self.writer.close()
-            await self.writer.wait_closed()
+            try:
+                await self.writer.wait_closed()
+            except OSError as e:
+                self._LOGGER.debug("Error closing connection to {}: {}".format(self, e))
 
         if self.reader is not None and not self.reader.at_eof():
             self.reader.feed_eof()
