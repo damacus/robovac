@@ -213,3 +213,22 @@ async def test_async_connect_records_connection_failure_on_error_dps_code() -> N
             await device.async_connect()
 
     assert device._dps["177"] == "CONNECTION_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_async_disconnect_ignores_reset_while_closing() -> None:
+    """Test a reset raised again by wait_closed does not fail the disconnect."""
+    device = TuyaDevice.__new__(TuyaDevice)
+    device.device_id = "test-device"
+    device.host = "192.0.2.10"
+    device.port = 6668
+    device._connected = True
+    device._LOGGER = MagicMock()
+    device.writer = MagicMock()
+    device.writer.wait_closed = AsyncMock(side_effect=ConnectionResetError)
+    device.reader = None
+
+    await device.async_disconnect()
+
+    assert device._connected is False
+    device.writer.close.assert_called_once()
