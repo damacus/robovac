@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.2](https://github.com/damacus/robovac/compare/v2.6.1...v2.6.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* don't fail disconnect when closing raises the reset again ([#680](https://github.com/damacus/robovac/issues/680)) ([34cfb10](https://github.com/damacus/robovac/commit/34cfb10827592b2d208e57bb51d09bbc15db8c62))
+* **T2118:** report standby/returning states and send lowercase auto mode ([#672](https://github.com/damacus/robovac/issues/672)) ([3c2a995](https://github.com/damacus/robovac/commit/3c2a9954cd2922d07b5c659bb72d238f338c95f8))
+
 ## [2.6.1](https://github.com/damacus/robovac/compare/v2.6.0...v2.6.1) (2026-12-07)
 
 
