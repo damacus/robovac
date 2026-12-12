@@ -1816,6 +1816,21 @@ class RoboVacEntity(StateVacuumEntity):
             command_data = self._get_mode_command_data(mode_commands[command])
             if command_data:
                 await self.vacuum.async_set(command_data)
+        elif command == "direction":
+            # Manual drive, as the arrow buttons in the Eufy app. Takes
+            # params {"direction": "forward"} (or "back", "left", "right")
+            # and sends the raw device value from the model's DIRECTION map.
+            direction = params.get("direction") if isinstance(params, dict) else params
+            values = self.vacuum._get_command_values(RobovacCommand.DIRECTION) or {}
+            raw = next(
+                (key for key in values if str(key).casefold() == str(direction).casefold()),
+                None,
+            )
+            if raw is None:
+                raise HomeAssistantError(
+                    f"{self.model_code} does not support direction {direction!r}"
+                )
+            await self.vacuum.async_set({self.get_dps_code("DIRECTION"): raw})
         elif command == "autoReturn":
             # Toggle the auto return setting
             new_value = not self._is_value_true(self.auto_return)
