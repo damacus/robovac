@@ -19,6 +19,7 @@ class T2080A(RobovacModelDetails):
     )
     robovac_features = 0
     protocol_version = (3, 3)
+    expose_fan_speed_select = True
     expose_clean_type_select = True
     clean_type_select_keys = ("sweep_only", "sweep_and_mop")
     clean_type_select_labels = {"sweep_only": "Vacuum only"}

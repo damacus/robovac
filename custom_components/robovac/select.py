@@ -99,7 +99,8 @@ async def async_setup_entry(
         expose_config = getattr(model_class, "expose_config_entities", False)
         expose_clean_type = getattr(model_class, "expose_clean_type_select", False)
         expose_dps = getattr(model_class, "expose_dps_entities", False)
-        if (expose_config or expose_dps) and RobovacCommand.FAN_SPEED in commands:
+        expose_fan_speed = getattr(model_class, "expose_fan_speed_select", False)
+        if (expose_config or expose_dps or expose_fan_speed) and RobovacCommand.FAN_SPEED in commands:
             entities.append(RobovacFanSpeedSelect(item))
 
         if not (expose_config or expose_clean_type):

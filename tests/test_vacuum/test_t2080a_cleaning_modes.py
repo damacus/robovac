@@ -37,8 +37,7 @@ async def test_mode_select_reads_capture_and_only_exposes_requested_modes(mode_e
     entity, data = mode_entity
     selects = []
     await async_setup_entry(entity.hass, SimpleNamespace(data={CONF_VACS: {"vac": data}}), selects.extend)
-    assert len(selects) == 1
-    select = selects[0]
+    select = next(control for control in selects if control.name == "Clean type")
     select.hass = entity.hass
     await select.async_update()
     assert select.name == "Clean type"
@@ -52,7 +51,7 @@ async def test_select_translates_the_ui_option_and_waits_for_device_readback(mod
     entity, data = mode_entity
     selects = []
     await async_setup_entry(entity.hass, SimpleNamespace(data={CONF_VACS: {"vac": data}}), selects.extend)
-    select = selects[0]
+    select = next(control for control in selects if control.name == "Clean type")
     select.hass = entity.hass
     select.async_write_ha_state = MagicMock()
     await select.async_select_option("Vacuum only")

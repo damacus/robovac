@@ -922,9 +922,9 @@ class RoboVacEntity(StateVacuumEntity):
                 cloud_dps = await self.hass.async_add_executor_job(
                     self._fetch_s1_dps_from_cloud_sync
                 )
-                # Local 3.3 telemetry omits work status and clean parameters.
+                # Local 3.3 telemetry can omit work status and settings.
                 # Reuse one cloud read and clear stale values on failure.
-                for code in ("153", "154"):
+                for code in ("153", "154", "158"):
                     self.vacuum._dps[code] = cloud_dps.get(code)
                 if not cloud_dps.get("154"):
                     self._attr_clean_type = None
@@ -1459,7 +1459,7 @@ class RoboVacEntity(StateVacuumEntity):
                 return {}
             dps = device.get("dps", {})
             return {
-                code: dps[code] for code in ("153", "154")
+                code: dps[code] for code in ("153", "154", "158")
                 if isinstance(dps.get(code), str) and dps[code]
             }
         except Exception:
@@ -1724,6 +1724,9 @@ class RoboVacEntity(StateVacuumEntity):
             return
 
         normalized_fan_speed = fan_speed.lower().replace(" ", "_")
+
+        if not self._supports_command_value(RobovacCommand.FAN_SPEED, normalized_fan_speed):
+            raise HomeAssistantError(f"{self.model_code} does not support fan speed {fan_speed}")
 
         _LOGGER.debug("Normalized Fan Speed: %s", normalized_fan_speed)
 
