@@ -4,6 +4,12 @@ from .base import RoboVacEntityFeature, RobovacCommand, RobovacModelDetails
 
 
 class T2193(RobovacModelDetails):
+    # The motor follows cleanLevel in the base64-JSON clean parameters on
+    # DPS 112 (the same field the Eufy app writes); DPS 130 is reported but
+    # writing it has no effect on suction. See clean_level.py.
+    clean_level_dps = "112"
+    # DPS 116 accepts {"consumable": {"reset": ["FM"|"RB"|"SB"|"SS"]}} (base64 JSON).
+    consumable_reset_dps = "116"
     homeassistant_features = (
         VacuumEntityFeature.CLEAN_SPOT
         | VacuumEntityFeature.FAN_SPEED
