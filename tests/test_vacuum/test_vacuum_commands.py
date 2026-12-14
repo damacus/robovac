@@ -850,3 +850,61 @@ async def test_async_will_remove_from_hass(mock_robovac, mock_vacuum_data) -> No
 
         # Assert
         mock_robovac.async_disable.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_async_locate_auto_off(mock_robovac, mock_vacuum_data) -> None:
+    """Locate switches itself off after LOCATE_AUTO_OFF_SECONDS.
+
+    Locate is an on/off DPS: the robot keeps beeping until it is switched off,
+    so a single press must not leave it on.
+    """
+    from custom_components.robovac import vacuum as vacuum_module
+
+    with patch("custom_components.robovac.vacuum.RoboVac", return_value=mock_robovac), \
+            patch.object(vacuum_module, "async_call_later") as call_later:
+        unsub = MagicMock()
+        call_later.return_value = unsub
+        entity = RoboVacEntity(mock_vacuum_data)
+        entity.hass = MagicMock()
+        mock_robovac._dps = {"103": False}
+        entity.tuyastatus = mock_robovac._dps
+        mock_robovac.async_set = AsyncMock()
+
+        await entity.async_locate()
+
+        mock_robovac.async_set.assert_awaited_once_with({"103": True})
+        assert mock_robovac._dps["103"] is True
+        call_later.assert_called_once()
+        assert call_later.call_args.args[1] == vacuum_module.LOCATE_AUTO_OFF_SECONDS
+
+        # The timer fires: locate goes off without a second press.
+        mock_robovac.async_set.reset_mock()
+        await call_later.call_args.args[2](None)
+        mock_robovac.async_set.assert_awaited_once_with({"103": False})
+        assert mock_robovac._dps["103"] is False
+
+
+@pytest.mark.asyncio
+async def test_async_locate_second_press_cancels_auto_off(mock_robovac, mock_vacuum_data) -> None:
+    """Pressing locate again turns it off at once and cancels the pending timer."""
+    from custom_components.robovac import vacuum as vacuum_module
+
+    with patch("custom_components.robovac.vacuum.RoboVac", return_value=mock_robovac), \
+            patch.object(vacuum_module, "async_call_later") as call_later:
+        unsub = MagicMock()
+        call_later.return_value = unsub
+        entity = RoboVacEntity(mock_vacuum_data)
+        entity.hass = MagicMock()
+        mock_robovac._dps = {"103": False}
+        entity.tuyastatus = mock_robovac._dps
+        mock_robovac.async_set = AsyncMock()
+
+        await entity.async_locate()
+        # The robot has not echoed DPS 103 yet; the recorded state still lets
+        # the second press toggle off instead of sending "on" again.
+        await entity.async_locate()
+
+        assert mock_robovac.async_set.await_args_list[-1].args[0] == {"103": False}
+        unsub.assert_called_once()
+        assert call_later.call_count == 1
