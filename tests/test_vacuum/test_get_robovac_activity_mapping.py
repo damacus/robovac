@@ -40,7 +40,7 @@ def mock_t2080_robovac():
 
 
 @pytest.fixture
-def mock_robovac_no_activity_mapping():
+def mock_robovac_no_activity_mapping(monkeypatch):
     """Create a mock RoboVac instance without activity mapping."""
     with patch("custom_components.robovac.robovac.TuyaDevice.__init__", return_value=None):
         robovac = RoboVac(
@@ -50,8 +50,9 @@ def mock_robovac_no_activity_mapping():
             local_key="test_key",
         )
 
-        # No activity mapping for this model
-        robovac.model_details.activity_mapping = None
+        # No activity mapping for this model; undone after the test, because
+        # model_details is the shared model class
+        monkeypatch.setattr(robovac.model_details, "activity_mapping", None)
         return robovac
 
 
