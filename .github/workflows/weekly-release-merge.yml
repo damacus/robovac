@@ -1,0 +1,83 @@
+name: Merge weekly release PR
+
+on:
+  schedule:
+    - cron: '17 9 * * 2'
+      timezone: Europe/London
+
+concurrency:
+  group: weekly-release-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  merge:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create a repository-scoped release app token
+        id: release-app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Squash merge the checked Release Please PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_TOKEN: ${{ steps.release-app.outputs.token }}
+          APP_SLUG: ${{ steps.release-app.outputs.app-slug }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_CHECK: "runner / test"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(TZ=Europe/London date +%u)" != 2 ]]; then
+            echo "The scheduled merge can only run on Tuesday in Europe/London."
+            exit 0
+          fi
+
+          if [[ -z "$APP_SLUG" || -z "$APP_TOKEN" ]]; then
+            echo "::error::The release app token or identity is unavailable."
+            exit 1
+          fi
+
+          prs=$(gh pr list --state open --base "$BASE_BRANCH" \
+            --label 'autorelease: pending' --limit 100 \
+            --json number,author,headRefName,headRefOid,isCrossRepository,isDraft,mergeStateStatus,statusCheckRollup)
+          eligible=$(jq -c --arg prefix "release-please--branches--$BASE_BRANCH" --arg bot "app/$APP_SLUG" '
+            [.[] | select(.author.login == $bot and .isCrossRepository == false and .isDraft == false)
+                 | select(.headRefName == $prefix or (.headRefName | startswith($prefix + "--components--")))]
+          ' <<< "$prs")
+
+          count=$(jq length <<< "$eligible")
+          if [[ "$count" == 0 ]]; then
+            echo "No open Release Please PR from the release app."
+            exit 0
+          elif [[ "$count" != 1 ]]; then
+            echo "::error::More than one Release Please PR matched the weekly merge."
+            exit 1
+          fi
+
+          pr=$(jq -c '.[0]' <<< "$eligible")
+          if ! jq -e --arg check "$RELEASE_CHECK" '
+            .mergeStateStatus == "CLEAN" and any(.statusCheckRollup[];
+              (.name // .context) == $check and (.conclusion // .state) == "SUCCESS")
+          ' <<< "$pr" >/dev/null; then
+            echo "::notice::The Release Please PR is waiting for a clean merge state and the $RELEASE_CHECK check."
+            exit 0
+          fi
+
+          number=$(jq -r .number <<< "$pr")
+          sha=$(jq -r .headRefOid <<< "$pr")
+          GH_TOKEN="$APP_TOKEN" gh api --method PUT "repos/$GH_REPO/pulls/$number/merge" \
+            -f merge_method=squash -f sha="$sha" | jq -e '.merged == true'
