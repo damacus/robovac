@@ -5,6 +5,14 @@
     ],
     "packageRules": [
         {
+            "description": "Automerge non-major dependency releases after checks pass",
+            "matchUpdateTypes": [
+                "minor",
+                "patch"
+            ],
+            "automerge": true
+        },
+        {
             "description": "Wait for the matching Home Assistant test harness release",
             "matchManagers": ["pip_requirements"],
             "matchFileNames": ["requirements.txt"],
@@ -17,6 +25,21 @@
             "matchFileNames": ["requirements-dev.txt"],
             "matchPackageNames": ["pytest-homeassistant"],
             "enabled": false
+        },
+        {
+            "description": "Require passing checks and an aged upstream release before squash-merging",
+            "matchPackageNames": [
+                "*"
+            ],
+            "automergeType": "pr",
+            "automergeStrategy": "squash",
+            "platformAutomerge": false,
+            "ignoreTests": false,
+            "internalChecksAsSuccess": false,
+            "internalChecksFilter": "none",
+            "prCreation": "immediate",
+            "minimumReleaseAge": "48 hours",
+            "minimumReleaseAgeBehaviour": "timestamp-required"
         }
     ]
 }
