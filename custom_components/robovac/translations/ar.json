@@ -1,0 +1,56 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "الجهاز مُعدّ مسبقًا"
+        },
+        "error": {
+            "cannot_connect": "فشل الاتصال",
+            "invalid_auth": "مصادقة غير صالحة",
+            "no_vacuums_found": "لم يتم العثور على أجهزة RoboVac متوافقة في حساب Eufy الخاص بك",
+            "unknown": "خطأ غير متوقع"
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "host": "المضيف",
+                    "password": "كلمة المرور",
+                    "username": "اسم المستخدم"
+                },
+                "data_description": {
+                    "username": "عنوان البريد الإلكتروني المرتبط بحساب Eufy الخاص بك.",
+                    "password": "كلمة المرور المستخدمة لتسجيل الدخول إلى تطبيق Eufy."
+                },
+                "description": "أدخل بيانات حساب Eufy الخاص بك"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "إدارة المكانس",
+                "data": {
+                    "selected_vacuum": "اختر المكنسة المراد تعديلها"
+                },
+                "data_description": {
+                    "selected_vacuum": "اختر جهاز Eufy RoboVac الذي تريد تهيئته من قائمة المكانس المكتشفة."
+                }
+            },
+            "edit": {
+                "title": "تعديل المكنسة",
+                "data": {
+                    "autodiscovery": "تفعيل الاكتشاف التلقائي",
+                    "ip_address": "عنوان IP",
+                    "room_segment_map_id": "معرّف خريطة أقسام الغرف",
+                    "room_segments": "أقسام الغرف"
+                },
+                "data_description": {
+                    "autodiscovery": "العثور على المكنسة تلقائيًا على الشبكة.",
+                    "ip_address": "عنوان IP الثابت للمكنسة على شبكتك المحلية (اختياري إذا كان الاكتشاف التلقائي مفعّلًا).",
+                    "room_segment_map_id": "معرّف الخريطة المستخدم عند تنظيف أقسام الغرف المهيّأة.",
+                    "room_segments": "أقسام الغرف مفصولة بفواصل بصيغة id:name، مثل 1:المطبخ,2:غرفة المعيشة."
+                },
+                "description": "سيُحدّث الاكتشاف التلقائي عنوان IP تلقائيًا"
+            }
+        }
+    }
+}
