@@ -5,6 +5,14 @@
     ],
     "packageRules": [
         {
+            "description": "Automerge non-major dependency releases after checks pass",
+            "matchUpdateTypes": [
+                "minor",
+                "patch"
+            ],
+            "automerge": true
+        },
+        {
             "description": "Wait for the matching Home Assistant test harness release",
             "matchManagers": ["pip_requirements"],
             "matchFileNames": ["requirements.txt"],
@@ -17,6 +25,23 @@
             "matchFileNames": ["requirements-dev.txt"],
             "matchPackageNames": ["pytest-homeassistant"],
             "enabled": false
+        },
+        {
+            "extends": [
+                "github>damacus/renovate-config:checkedAutomerge"
+            ],
+            "matchPackageNames": [
+                "*"
+            ]
+        },
+        {
+            "extends": [
+                "github>damacus/renovate-config:manualDigestUpdates"
+            ],
+            "matchUpdateTypes": [
+                "digest",
+                "pinDigest"
+            ]
         }
     ]
 }
