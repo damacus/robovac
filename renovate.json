@@ -1,47 +1,34 @@
 {
-    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": [
-        "local>damacus/renovate-config"
-    ],
-    "packageRules": [
-        {
-            "description": "Automerge non-major dependency releases after checks pass",
-            "matchUpdateTypes": [
-                "minor",
-                "patch"
-            ],
-            "automerge": true
-        },
-        {
-            "description": "Wait for the matching Home Assistant test harness release",
-            "matchManagers": ["pip_requirements"],
-            "matchFileNames": ["requirements.txt"],
-            "matchPackageNames": ["homeassistant"],
-            "overridePackageName": "pytest-homeassistant"
-        },
-        {
-            "description": "Resolve the test harness from the Home Assistant pin",
-            "matchManagers": ["pip_requirements"],
-            "matchFileNames": ["requirements-dev.txt"],
-            "matchPackageNames": ["pytest-homeassistant"],
-            "enabled": false
-        },
-        {
-            "extends": [
-                "github>damacus/renovate-config:checkedAutomerge"
-            ],
-            "matchPackageNames": [
-                "*"
-            ]
-        },
-        {
-            "extends": [
-                "github>damacus/renovate-config:manualDigestUpdates"
-            ],
-            "matchUpdateTypes": [
-                "digest",
-                "pinDigest"
-            ]
-        }
-    ]
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>damacus/renovate-config:checkedNonMajor"
+  ],
+  "packageRules": [
+    {
+      "description": "Wait for the matching Home Assistant test harness release",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "matchFileNames": [
+        "requirements.txt"
+      ],
+      "matchPackageNames": [
+        "homeassistant"
+      ],
+      "overridePackageName": "pytest-homeassistant"
+    },
+    {
+      "description": "Resolve the test harness from the Home Assistant pin",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "matchFileNames": [
+        "requirements-dev.txt"
+      ],
+      "matchPackageNames": [
+        "pytest-homeassistant"
+      ],
+      "enabled": false
+    }
+  ]
 }
