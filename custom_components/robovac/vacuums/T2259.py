@@ -4,6 +4,9 @@ from .base import RoboVacEntityFeature, RobovacCommand, RobovacModelDetails
 
 
 class T2259(RobovacModelDetails):
+    # Expose the plain Tuya datapoints as native HA entities (fan speed select,
+    # cleaning area and cleaning time sensors).
+    expose_dps_entities = True
     homeassistant_features = (
         VacuumEntityFeature.CLEAN_SPOT
         | VacuumEntityFeature.FAN_SPEED
@@ -72,5 +75,11 @@ class T2259(RobovacModelDetails):
             "values": {
                 "0": "No error",
             },
+        },
+        RobovacCommand.CLEANING_TIME: {
+            "code": 109,
+        },
+        RobovacCommand.CLEANING_AREA: {
+            "code": 110,
         },
     }
