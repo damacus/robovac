@@ -66,7 +66,8 @@ series, it may work with an existing configuration.
 - **G40**: T1250, T2255, T2272, T2273
 - **G50**: T2210, T2212
 
-The T2259 reports cleaning area and cleaning duration through local sensors.
+The T2259 reports the area and duration of the current or most recent cleaning
+through local sensors.
 Use its fan speed select to view or change the suction level.
 
 ### X Series (Premium)
