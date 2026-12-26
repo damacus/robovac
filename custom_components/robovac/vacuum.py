@@ -48,11 +48,12 @@ from homeassistant.const import (
     CONF_TIME_ZONE,
     CONF_USERNAME,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from .const import (
     CONF_ROOM_SEGMENT_MAP_ID,
@@ -63,6 +64,8 @@ from .const import (
     REFRESH_RATE,
     TIMEOUT,
 )
+from .clean_level import build_clean_level_payload, parse_clean_level
+from .consumable_reset import build_consumable_reset_payload
 from .errors import getErrorMessage
 from .eufywebapi import EufyLogon
 from .proto_decode import (
@@ -193,6 +196,9 @@ def _activity_from_return_progress(progress: str | None) -> VacuumActivity | Non
 _LOGGER = logging.getLogger(__name__)
 SCAN_INTERVAL = timedelta(seconds=REFRESH_RATE)
 UPDATE_RETRIES = 3
+# Locate is an on/off DPS: the robot beeps until it is switched off again.
+# Switch it off automatically so a single press can't leave it beeping.
+LOCATE_AUTO_OFF_SECONDS = 10
 
 ROOM_DISCOVERY_STRATEGIES: dict[str, dict[str, str]] = {
     "T2320": {
@@ -319,6 +325,7 @@ class RoboVacEntity(StateVacuumEntity):
     _attr_do_not_disturb: str | None = None
     _attr_boost_iq: str | None = None
     _attr_consumables: str | None = None
+    _locate_off_unsub: CALLBACK_TYPE | None = None
     _attr_mode: str | None = None
     _attr_robovac_supported: int | None = None
     _attr_activity_mapping: dict[str, VacuumActivity] | None = None
@@ -559,7 +566,7 @@ class RoboVacEntity(StateVacuumEntity):
             return VacuumActivity.RETURNING
         # These models translate DPS 15 before it reaches this property. Their
         # MODE remains "auto" after pause/return, so status must take precedence.
-        if self.model_code in {"T2118", "T2181", "T2261"} and self._attr_tuya_state is not None:
+        if self.model_code in {"T2118", "T2181", "T2193", "T2261"} and self._attr_tuya_state is not None:
             status = str(self._attr_tuya_state).casefold()
             if status == "standby":
                 if (
@@ -1186,6 +1193,13 @@ class RoboVacEntity(StateVacuumEntity):
 
         return 0
 
+    def _clean_level_dps(self) -> str | None:
+        """DPS holding the suction (cleanLevel) clean parameter, if the model has one."""
+        if self.vacuum is None:
+            return None
+        dps = getattr(self.vacuum.model_details, "clean_level_dps", None)
+        return str(dps) if dps is not None else None
+
     def _update_mode_and_fan_speed(self) -> None:
         """Update the mode and fan speed attributes."""
         if self.tuyastatus is None:
@@ -1194,6 +1208,15 @@ class RoboVacEntity(StateVacuumEntity):
         # Get mode and fan speed from data points using model-specific DPS codes
         mode = self.tuyastatus.get(self.get_dps_code("MODE"))
         fan_speed = self.tuyastatus.get(self.get_dps_code("FAN_SPEED"))
+
+        # Models whose motor follows cleanLevel report the real suction there.
+        # The clean-parameter DPS is only pushed on change or at clean start,
+        # so fall back to the FAN_SPEED DPS until the first report arrives.
+        clean_level_dps = self._clean_level_dps()
+        if clean_level_dps is not None:
+            clean_level = parse_clean_level(self.tuyastatus.get(clean_level_dps))
+            if clean_level is not None:
+                fan_speed = clean_level
 
         # Update mode attribute
         if mode is not None and self.vacuum is not None:
@@ -1595,10 +1618,38 @@ class RoboVacEntity(StateVacuumEntity):
             return
 
         locate_code = self.get_dps_code("LOCATE")
+        self._cancel_locate_auto_off()
         if self.tuyastatus is not None and self.tuyastatus.get(locate_code):
-            await self.vacuum.async_set({locate_code: False})
+            await self._async_set_locate(locate_code, False)
         else:
-            await self.vacuum.async_set({locate_code: True})
+            await self._async_set_locate(locate_code, True)
+            if self.hass is not None:
+                self._locate_off_unsub = async_call_later(
+                    self.hass, LOCATE_AUTO_OFF_SECONDS, self._async_locate_auto_off
+                )
+
+    async def _async_set_locate(self, locate_code: str, on: bool) -> None:
+        """Send the locate state and record it, as the robot may not echo it."""
+        if self.vacuum is None:
+            return
+        await self.vacuum.async_set({locate_code: on})
+        # Without this, a second press before the robot reports the DPS would
+        # send "on" again instead of toggling off.
+        self.vacuum._dps[locate_code] = on
+
+    async def _async_locate_auto_off(self, _now: Any) -> None:
+        """Switch locate off after LOCATE_AUTO_OFF_SECONDS."""
+        self._locate_off_unsub = None
+        if self.vacuum is None:
+            return
+        _LOGGER.debug("Locate auto-off after %s s", LOCATE_AUTO_OFF_SECONDS)
+        await self._async_set_locate(self.get_dps_code("LOCATE"), False)
+
+    def _cancel_locate_auto_off(self) -> None:
+        """Cancel a pending locate auto-off, if any."""
+        if self._locate_off_unsub is not None:
+            self._locate_off_unsub()
+            self._locate_off_unsub = None
 
     async def async_return_to_base(self, **kwargs: Any) -> None:
         """Set the vacuum cleaner to return to the dock.
@@ -1716,11 +1767,21 @@ class RoboVacEntity(StateVacuumEntity):
 
         _LOGGER.debug("Normalized Fan Speed: %s", normalized_fan_speed)
 
-        await self.vacuum.async_set({
-            self.get_dps_code("FAN_SPEED"): self.vacuum.getRoboVacCommandValue(
-                RobovacCommand.FAN_SPEED, normalized_fan_speed
-            )
-        })
+        value = self.vacuum.getRoboVacCommandValue(
+            RobovacCommand.FAN_SPEED, normalized_fan_speed
+        )
+        clean_level_dps = self._clean_level_dps()
+        if clean_level_dps is not None:
+            # The motor follows cleanLevel in the clean-parameter DPS, not the
+            # FAN_SPEED DPS, so write it the same way the Eufy app does.
+            payload = build_clean_level_payload(str(value))
+            await self.vacuum.async_set({clean_level_dps: payload})
+            # The device doesn't always echo DPS 112 after a write (seen on a
+            # T2193 while its cloud link was down, although the new level was
+            # applied), so record what was sent until the next report replaces it.
+            self.vacuum._dps[clean_level_dps] = payload
+        else:
+            await self.vacuum.async_set({self.get_dps_code("FAN_SPEED"): value})
         self.update_entity_values()
         if self.hass:
             self.async_write_ha_state()
@@ -1782,6 +1843,31 @@ class RoboVacEntity(StateVacuumEntity):
         """Set mop water level (low / middle / high) via DPS 154."""
         await self.async_set_clean_param(mop_level=mop_level)
 
+    async def _async_reset_consumable(self, params: dict[str, Any] | list | None) -> None:
+        """Reset one part's wear counter on the robot (send_command resetConsumable)."""
+        if self.vacuum is None:
+            return
+        dps = getattr(self.vacuum.model_details, "consumable_reset_dps", None)
+        if dps is None:
+            raise HomeAssistantError(
+                f"Resetting consumables is not supported for model {self.model_code}"
+            )
+        part = None
+        if isinstance(params, dict):
+            part = params.get("part")
+        elif isinstance(params, list) and params:
+            part = params[0]
+        if not part:
+            raise HomeAssistantError(
+                "resetConsumable needs params: {part: filter|rolling_brush|side_brush|sensors}"
+            )
+        try:
+            payload = build_consumable_reset_payload(str(part))
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        _LOGGER.debug("Resetting consumable %s", part)
+        await self.vacuum.async_set({str(dps): payload})
+
     async def async_send_command(
         self,
         command: str,
@@ -1818,6 +1904,8 @@ class RoboVacEntity(StateVacuumEntity):
             command_data = self._get_mode_command_data(mode_commands[command])
             if command_data:
                 await self.vacuum.async_set(command_data)
+        elif command == "resetConsumable":
+            await self._async_reset_consumable(params)
         elif command == "autoReturn":
             # Toggle the auto return setting
             new_value = not self._is_value_true(self.auto_return)
@@ -1940,6 +2028,7 @@ class RoboVacEntity(StateVacuumEntity):
 
     async def async_will_remove_from_hass(self) -> None:
         """Handle removal from Home Assistant."""
+        self._cancel_locate_auto_off()
         if self.vacuum is None:
             _LOGGER.debug("Cannot disable vacuum: vacuum not initialized")
             return

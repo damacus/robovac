@@ -62,3 +62,13 @@ def test_t2193_fan_speed_dps_code(mock_t2193_robovac) -> None:
     """Captured LR30 status reports fan speed on DPS 130, not 102."""
     dps_codes = mock_t2193_robovac.getDpsCodes()
     assert dps_codes["FAN_SPEED"] == "130"
+
+
+def test_t2193_suction_uses_clean_level_dps(mock_t2193_robovac) -> None:
+    """The LR30 motor follows cleanLevel on DPS 112; writes to DPS 130 are ignored.
+
+    Verified on hardware: changing suction in the Eufy app changes only the
+    cleanLevel entry of DPS 112, and writing that entry locally changes the
+    suction the robot cleans at.
+    """
+    assert getattr(mock_t2193_robovac.model_details, "clean_level_dps", None) == "112"
