@@ -232,3 +232,76 @@ async def test_async_disconnect_ignores_reset_while_closing() -> None:
 
     assert device._connected is False
     device.writer.close.assert_called_once()
+
+
+def _device_after_outage() -> TuyaDevice:
+    """Return a protocol 3.3 device that has failed several times."""
+    device = TuyaDevice.__new__(TuyaDevice)
+    device.model_details = SimpleNamespace(
+        commands={RobovacCommand.ERROR: {"code": 106}}
+    )
+    device.device_id = "test-device"
+    device.gateway_id = "test-device"
+    device.host = "192.0.2.10"
+    device.port = 6668
+    device.timeout = 0.5
+    device.ping_interval = 60
+    device.version = (3, 3)
+    device._connected = False
+    device._enabled = True
+    device._ping_task = MagicMock()
+    device._dps = {"15": "Charging", "106": "CONNECTION_FAILED"}
+    device._queue = []
+    device._listeners = {}
+    device._failures = 8
+    device._backoff = False
+    device._queue_interval = 30
+    device._queue_wakeup = asyncio.Event()
+    device._async_handle_message = AsyncMock()
+    device._LOGGER = MagicMock()
+    return device
+
+
+@pytest.mark.asyncio
+async def test_connect_after_outage_resets_backoff_and_error_marker() -> None:
+    """Test a new connection forgets the backoff and the connection error."""
+    device = _device_after_outage()
+
+    with patch(
+        "custom_components.robovac.tuyalocalapi.asyncio.open_connection",
+        new=AsyncMock(return_value=(MagicMock(), MagicMock())),
+    ):
+        await device.async_connect()
+
+    assert device._failures == 0
+    assert device._backoff is False
+    assert device._queue_interval < 1
+    assert device._dps == {"15": "Charging"}
+
+
+@pytest.mark.asyncio
+async def test_queue_does_not_wait_for_backoff_after_reconnect() -> None:
+    """Test a status request is sent before it expires when the device is back."""
+    device = _device_after_outage()
+    sent = asyncio.Event()
+
+    async def send(message: Message, retries: int = 2) -> None:
+        sent.set()
+
+    device._async_send = AsyncMock(side_effect=send)
+    queue = asyncio.create_task(device.process_queue())
+    await asyncio.sleep(0)  # the queue is empty and now waits 30 seconds
+
+    with patch(
+        "custom_components.robovac.tuyalocalapi.asyncio.open_connection",
+        new=AsyncMock(return_value=(MagicMock(), MagicMock())),
+    ):
+        request = asyncio.create_task(device.async_get())
+        await asyncio.wait_for(sent.wait(), 2)
+
+    # Let the self-rescheduling queue task see that the device is disabled.
+    device._enabled = False
+    device._queue_wakeup.set()
+    request.cancel()
+    await asyncio.gather(queue, request, return_exceptions=True)
+    await asyncio.sleep(0.05)
