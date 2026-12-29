@@ -66,3 +66,33 @@ def test_t2259_model_has_commands(mock_t2259_robovac) -> None:
     assert RobovacCommand.LOCATE in commands
     assert RobovacCommand.BATTERY in commands
     assert RobovacCommand.ERROR in commands
+
+
+def test_t2259_cleaning_stat_dps_codes(mock_t2259_robovac) -> None:
+    """Test T2259 cleaning time and area datapoints used by the DPS sensors."""
+    commands = mock_t2259_robovac.model_details.commands
+
+    assert commands[RobovacCommand.CLEANING_TIME]["code"] == 109
+    assert commands[RobovacCommand.CLEANING_AREA]["code"] == 110
+
+
+def test_t2259_exposes_dps_entities_only() -> None:
+    """Test T2259 opts in to DPS entities without the config-only room and mop selects."""
+    from custom_components.robovac.vacuums import ROBOVAC_MODELS
+
+    model = ROBOVAC_MODELS["T2259"]
+    assert model.expose_dps_entities is True
+    assert not getattr(model, "expose_config_entities", False)
+    assert not getattr(model, "expose_room_select", False)
+
+
+def test_t2259_fan_speed_case_insensitive(mock_t2259_robovac) -> None:
+    """Test T2259 FAN_SPEED device responses match case-insensitively."""
+    assert mock_t2259_robovac.getRoboVacHumanReadableValue(RobovacCommand.FAN_SPEED, "boost_iq") == "Boost_IQ"
+    assert mock_t2259_robovac.getRoboVacHumanReadableValue(RobovacCommand.FAN_SPEED, "Boost_IQ") == "Boost_IQ"
+    assert mock_t2259_robovac.getRoboVacHumanReadableValue(RobovacCommand.FAN_SPEED, "BOOST_IQ") == "Boost_IQ"
+
+
+def test_t2259_fan_speed_list(mock_t2259_robovac) -> None:
+    """Test the four fan speeds offered in the UI."""
+    assert mock_t2259_robovac.getFanSpeeds() == ["Standard", "Turbo", "Max", "Boost IQ"]
