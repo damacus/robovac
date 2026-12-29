@@ -3,7 +3,9 @@
 import asyncio
 import base64
 import json
+import time
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -12,6 +14,8 @@ import pytest
 
 from custom_components.robovac.tuyalocalapi import (
     ConnectionTimeoutException,
+    INITIAL_BACKOFF,
+    INITIAL_QUEUE_TIME,
     Message,
     TuyaDevice,
 )
@@ -273,7 +277,7 @@ async def test_connect_after_outage_resets_backoff_and_error_marker() -> None:
     ):
         await device.async_connect()
 
-    assert device._failures == 0
+    assert device._failures == 8
     assert device._backoff is False
     assert device._queue_interval < 1
     assert device._dps == {"15": "Charging"}
@@ -305,3 +309,50 @@ async def test_queue_does_not_wait_for_backoff_after_reconnect() -> None:
     request.cancel()
     await asyncio.gather(queue, request, return_exceptions=True)
     await asyncio.sleep(0.05)
+
+
+@pytest.mark.asyncio
+async def test_failed_writes_after_reconnect_still_back_off() -> None:
+    """Test a device that accepts connections but resets every write."""
+    device = _device_after_outage()
+    device._failures = 0
+    device._queue_interval = INITIAL_QUEUE_TIME
+    waits: list[float] = []
+
+    async def connect_then_fail() -> None:
+        device._connected = False
+        await device.async_connect()
+        raise ConnectionResetError
+
+    real_wait_for = asyncio.wait_for
+
+    async def record_wait(waiter: Any, timeout: float) -> Any:
+        # async_connect() uses wait_for too, only record the waits of the queue.
+        if timeout == device.timeout:
+            return await real_wait_for(waiter, timeout)
+        waits.append(0 if device._queue_wakeup.is_set() else timeout)
+        waiter.close()
+
+    with (
+        patch(
+            "custom_components.robovac.tuyalocalapi.asyncio.open_connection",
+            new=AsyncMock(return_value=(MagicMock(), MagicMock())),
+        ),
+        patch(
+            "custom_components.robovac.tuyalocalapi.asyncio.wait_for",
+            new=record_wait,
+        ),
+        patch("custom_components.robovac.tuyalocalapi.asyncio.create_task",
+              new=lambda coro: coro.close()),
+    ):
+        for _ in range(6):
+            message = MagicMock()
+            message.expiry = time.time() + 60
+            message.async_send = connect_then_fail
+            device._queue = [message]
+            await device.process_queue()
+
+    assert device._failures == 6
+    # No wait is cut short and from the fourth failure on the backoff grows.
+    assert waits[3] == INITIAL_BACKOFF
+    assert waits[3] < waits[4] < waits[5]

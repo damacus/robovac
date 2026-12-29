@@ -940,6 +940,9 @@ class TuyaDevice:
                             self._failures, self._queue_interval
                         )
                     )
+                # A connection made by the failed send itself must not end the
+                # wait below, or a device that resets every write never backs off.
+                self._queue_wakeup.clear()
 
         # A new connection ends the wait early, see _reset_after_connect().
         try:
@@ -975,13 +978,15 @@ class TuyaDevice:
         )
 
     def _reset_after_connect(self) -> None:
-        """Forget the failures of an outage once the device is connected again.
+        """End the backoff of an outage once the device is connected again.
 
         Messages expire after 5 seconds, but the queue may be waiting up to 30
         seconds in its backoff. Without waking it up, every status request can
         expire before it is sent and the device never recovers.
+
+        The failure count is kept until a message is sent successfully, so that
+        another failure continues the backoff where it was.
         """
-        self._failures = 0
         self._backoff = False
         self._queue_interval = INITIAL_QUEUE_TIME
         self._queue_wakeup.set()
@@ -1033,6 +1038,10 @@ class TuyaDevice:
         if self.version >= (3, 5):
             try:
                 await self._negotiate_session_key()
+                # Reset failure count on successful handshake so that a subsequent
+                # clean disconnect (EOF) doesn't compound with prior failures.
+                self._failures = 0
+                self._backoff = False
             except Exception as e:
                 self._LOGGER.error("Session key negotiation failed: %s", e)
                 await self.async_disconnect()
@@ -1040,8 +1049,6 @@ class TuyaDevice:
                     "Session key negotiation failed: {}".format(e)
                 )
 
-        # Also keeps a later clean disconnect (EOF) from compounding with
-        # prior failures.
         self._reset_after_connect()
 
         if self._ping_task is None:
