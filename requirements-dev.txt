@@ -4,10 +4,8 @@
 pytest>=9.0.3
 pytest-asyncio>=1.4.0
 pytest-cov>=7.1.0
-# The Home Assistant pin above selects the matching test harness release.
-pytest-homeassistant
-# The 2026.12.2 test harness still patches habluetooth.util.recover_adapter.
-habluetooth<10
+# Use the matching test harness and the Bluetooth versions its fixtures expect.
+pytest-homeassistant[bluetooth]
 mutmut>=3.8.1
 
 # Code quality tools
