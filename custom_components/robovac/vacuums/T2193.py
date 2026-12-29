@@ -10,6 +10,8 @@ class T2193(RobovacModelDetails):
     clean_level_dps = "112"
     # DPS 116 accepts {"consumable": {"reset": ["FM"|"RB"|"SB"|"SS"]}} (base64 JSON).
     consumable_reset_dps = "116"
+    # DPS 103 is an on/off switch: the robot beeps until it is switched off.
+    locate_auto_off_seconds = 10
     homeassistant_features = (
         VacuumEntityFeature.CLEAN_SPOT
         | VacuumEntityFeature.FAN_SPEED

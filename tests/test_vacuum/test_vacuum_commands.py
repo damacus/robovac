@@ -26,8 +26,9 @@ from custom_components.robovac.vacuums.base import RobovacCommand
 
 @pytest.mark.asyncio
 async def test_async_locate(mock_robovac, mock_vacuum_data) -> None:
-    """Test the async_locate method."""
+    """Models without locate_auto_off_seconds only toggle the locate DPS."""
     # Arrange
+    mock_robovac.model_details.locate_auto_off_seconds = None
     with patch("custom_components.robovac.vacuum.RoboVac", return_value=mock_robovac):
         entity = RoboVacEntity(mock_vacuum_data)
 
@@ -518,8 +519,10 @@ async def test_async_clean_spot(mock_robovac, mock_vacuum_data) -> None:
 
 @pytest.mark.asyncio
 async def test_async_set_fan_speed(mock_robovac, mock_vacuum_data) -> None:
-    """Test the async_set_fan_speed method."""
+    """Models without clean_level_dps use the normal fan-speed DPS."""
     # Arrange
+    # A MagicMock would otherwise invent a truthy clean_level_dps.
+    mock_robovac.model_details.clean_level_dps = None
     with patch("custom_components.robovac.vacuum.RoboVac", return_value=mock_robovac):
         entity = RoboVacEntity(mock_vacuum_data)
 
@@ -854,13 +857,14 @@ async def test_async_will_remove_from_hass(mock_robovac, mock_vacuum_data) -> No
 
 @pytest.mark.asyncio
 async def test_async_locate_auto_off(mock_robovac, mock_vacuum_data) -> None:
-    """Locate switches itself off after LOCATE_AUTO_OFF_SECONDS.
+    """Locate switches itself off after the model's locate_auto_off_seconds.
 
     Locate is an on/off DPS: the robot keeps beeping until it is switched off,
     so a single press must not leave it on.
     """
     from custom_components.robovac import vacuum as vacuum_module
 
+    mock_robovac.model_details.locate_auto_off_seconds = 10
     with patch("custom_components.robovac.vacuum.RoboVac", return_value=mock_robovac), \
             patch.object(vacuum_module, "async_call_later") as call_later:
         unsub = MagicMock()
@@ -876,7 +880,7 @@ async def test_async_locate_auto_off(mock_robovac, mock_vacuum_data) -> None:
         mock_robovac.async_set.assert_awaited_once_with({"103": True})
         assert mock_robovac._dps["103"] is True
         call_later.assert_called_once()
-        assert call_later.call_args.args[1] == vacuum_module.LOCATE_AUTO_OFF_SECONDS
+        assert call_later.call_args.args[1] == 10
 
         # The timer fires: locate goes off without a second press.
         mock_robovac.async_set.reset_mock()
@@ -890,6 +894,7 @@ async def test_async_locate_second_press_cancels_auto_off(mock_robovac, mock_vac
     """Pressing locate again turns it off at once and cancels the pending timer."""
     from custom_components.robovac import vacuum as vacuum_module
 
+    mock_robovac.model_details.locate_auto_off_seconds = 10
     with patch("custom_components.robovac.vacuum.RoboVac", return_value=mock_robovac), \
             patch.object(vacuum_module, "async_call_later") as call_later:
         unsub = MagicMock()
@@ -908,3 +913,87 @@ async def test_async_locate_second_press_cancels_auto_off(mock_robovac, mock_vac
         assert mock_robovac.async_set.await_args_list[-1].args[0] == {"103": False}
         unsub.assert_called_once()
         assert call_later.call_count == 1
+
+
+def _real_robovac(model_code: str) -> RoboVac:
+    """Build a RoboVac with real model details and no connection."""
+    with patch("custom_components.robovac.robovac.TuyaDevice.__init__", return_value=None):
+        robovac = RoboVac(
+            model_code=model_code,
+            device_id="test_id",
+            host="192.168.1.100",
+            local_key="test_key",
+        )
+    robovac._dps = {}
+    robovac.async_set = AsyncMock()
+    robovac.async_set_immediately = AsyncMock()
+    robovac.async_disable = AsyncMock()
+    return robovac
+
+
+@pytest.mark.asyncio
+async def test_t2351_locate_has_no_auto_off(mock_vacuum_data) -> None:
+    """T2351 shares DPS 153 with return-to-dock, so locate must not send a later off."""
+    from custom_components.robovac import vacuum as vacuum_module
+
+    robovac = _real_robovac("T2351")
+    with patch("custom_components.robovac.vacuum.RoboVac", return_value=robovac), \
+            patch.object(vacuum_module, "async_call_later") as call_later:
+        entity = RoboVacEntity({**mock_vacuum_data, CONF_MODEL: "T2351"})
+        entity.hass = MagicMock()
+        entity.tuyastatus = robovac._dps
+
+        await entity.async_locate()
+        await entity.async_will_remove_from_hass()
+
+    robovac.async_set.assert_awaited_once_with({"153": True})
+    call_later.assert_not_called()
+    robovac.async_set_immediately.assert_not_called()
+    assert robovac._dps == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("send_error", [None, TimeoutError(), OSError("offline")])
+async def test_t2193_unload_switches_active_locate_off(mock_vacuum_data, send_error) -> None:
+    """Unloading while locate beeps sends off before disabling, even if that fails."""
+    from custom_components.robovac import vacuum as vacuum_module
+
+    robovac = _real_robovac("T2193")
+    robovac.async_set_immediately.side_effect = send_error
+    calls = MagicMock()
+    calls.attach_mock(robovac.async_set_immediately, "send")
+    calls.attach_mock(robovac.async_disable, "disable")
+    with patch("custom_components.robovac.vacuum.RoboVac", return_value=robovac), \
+            patch.object(vacuum_module, "async_call_later") as call_later:
+        entity = RoboVacEntity({**mock_vacuum_data, CONF_MODEL: "T2193"})
+        entity.hass = MagicMock()
+        entity.tuyastatus = robovac._dps
+
+        await entity.async_locate()
+        await entity.async_will_remove_from_hass()
+
+    assert call_later.call_args.args[1] == 10
+    call_later.return_value.assert_called_once()
+    assert calls.mock_calls == [call.send({"103": False}), call.disable()]
+
+
+@pytest.mark.asyncio
+async def test_async_set_immediately_bypasses_queue() -> None:
+    """The message is sent at once, as async_disable would drop a queued one."""
+    robovac = _real_robovac("T2193")
+    del robovac.async_set, robovac.async_set_immediately
+    robovac.version = (3, 3)
+    robovac.device_id = "test_id"
+    robovac._queue = []
+    robovac._async_send = AsyncMock()
+
+    await robovac.async_set_immediately({"103": False})
+
+    assert robovac._queue == []
+    robovac._async_send.assert_awaited_once()
+    message = robovac._async_send.await_args.args[0]
+    assert json.loads(message.payload)["dps"] == {"103": False}
+
+    await robovac.async_set({"103": True})
+    assert len(robovac._queue) == 1
+    robovac._async_send.assert_awaited_once()

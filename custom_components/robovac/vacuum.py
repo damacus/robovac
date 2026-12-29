@@ -196,9 +196,8 @@ def _activity_from_return_progress(progress: str | None) -> VacuumActivity | Non
 _LOGGER = logging.getLogger(__name__)
 SCAN_INTERVAL = timedelta(seconds=REFRESH_RATE)
 UPDATE_RETRIES = 3
-# Locate is an on/off DPS: the robot beeps until it is switched off again.
-# Switch it off automatically so a single press can't leave it beeping.
-LOCATE_AUTO_OFF_SECONDS = 10
+# Longest an unload waits to switch off a locate that is still beeping.
+LOCATE_UNLOAD_TIMEOUT = 5
 
 ROOM_DISCOVERY_STRATEGIES: dict[str, dict[str, str]] = {
     "T2320": {
@@ -1618,15 +1617,24 @@ class RoboVacEntity(StateVacuumEntity):
             return
 
         locate_code = self.get_dps_code("LOCATE")
+        locate_on = not (
+            self.tuyastatus is not None and self.tuyastatus.get(locate_code)
+        )
+        # Only models with a verified on/off locate DPS opt in. Others may share
+        # it with another command (T2351 also uses DPS 153 to return to dock).
+        auto_off_seconds = getattr(
+            self.vacuum.model_details, "locate_auto_off_seconds", None
+        )
+        if auto_off_seconds is None:
+            await self.vacuum.async_set({locate_code: locate_on})
+            return
+
         self._cancel_locate_auto_off()
-        if self.tuyastatus is not None and self.tuyastatus.get(locate_code):
-            await self._async_set_locate(locate_code, False)
-        else:
-            await self._async_set_locate(locate_code, True)
-            if self.hass is not None:
-                self._locate_off_unsub = async_call_later(
-                    self.hass, LOCATE_AUTO_OFF_SECONDS, self._async_locate_auto_off
-                )
+        await self._async_set_locate(locate_code, locate_on)
+        if locate_on and self.hass is not None:
+            self._locate_off_unsub = async_call_later(
+                self.hass, auto_off_seconds, self._async_locate_auto_off
+            )
 
     async def _async_set_locate(self, locate_code: str, on: bool) -> None:
         """Send the locate state and record it, as the robot may not echo it."""
@@ -1638,11 +1646,11 @@ class RoboVacEntity(StateVacuumEntity):
         self.vacuum._dps[locate_code] = on
 
     async def _async_locate_auto_off(self, _now: Any) -> None:
-        """Switch locate off after LOCATE_AUTO_OFF_SECONDS."""
+        """Switch locate off once the model's auto-off time has passed."""
         self._locate_off_unsub = None
         if self.vacuum is None:
             return
-        _LOGGER.debug("Locate auto-off after %s s", LOCATE_AUTO_OFF_SECONDS)
+        _LOGGER.debug("Locate auto-off")
         await self._async_set_locate(self.get_dps_code("LOCATE"), False)
 
     def _cancel_locate_auto_off(self) -> None:
@@ -2028,9 +2036,21 @@ class RoboVacEntity(StateVacuumEntity):
 
     async def async_will_remove_from_hass(self) -> None:
         """Handle removal from Home Assistant."""
+        locate_active = self._locate_off_unsub is not None
         self._cancel_locate_auto_off()
         if self.vacuum is None:
             _LOGGER.debug("Cannot disable vacuum: vacuum not initialized")
             return
+
+        if locate_active:
+            # The timer is gone, so switch locate off now or it keeps beeping.
+            # Send it directly: async_disable drops queued messages.
+            try:
+                async with asyncio.timeout(LOCATE_UNLOAD_TIMEOUT):
+                    await self.vacuum.async_set_immediately(
+                        {self.get_dps_code("LOCATE"): False}
+                    )
+            except Exception as err:
+                _LOGGER.warning("Could not switch locate off on unload: %r", err)
 
         await self.vacuum.async_disable()
