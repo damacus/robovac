@@ -18,7 +18,7 @@ A Eufy RoboVac integration for Home Assistant. It talks to the vacuum over your 
 
 ## Installation
 
-You need Home Assistant 2024.1.0 or later and [HACS](https://hacs.xyz).
+The steps below use [HACS](https://hacs.xyz). For a manual install, follow the [installation guide](https://damacus.github.io/robovac/installation/#manual-installation).
 
 [![Open the repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=damacus&repository=robovac&category=integration)
 
@@ -27,13 +27,13 @@ You need Home Assistant 2024.1.0 or later and [HACS](https://hacs.xyz).
 3. Go to **Settings > Devices & Services > Add Integration** and search for "RoboVac".
 4. Log in with your Eufy account. The integration reads the device ID, local key and model from it, and finds the IP address by itself.
 
-The [installation guide](https://damacus.github.io/robovac/installation/) also covers the manual way, the [configuration page](https://damacus.github.io/robovac/configuration/) a static IP address.
+See the [configuration guide](https://damacus.github.io/robovac/configuration/) for static IP setup.
 
 ## Supported models
 
 | Series | Models |
 | --- | --- |
-| G | G10 Hybrid, G20 Hybrid, G30 (also Edge, Verge, Hybrid), G32 Pro, G35, G35+, G40, G40+, G40 Hybrid, G40 Hybrid+, G50, G50 Hybrid |
+| G | G10 Hybrid, G20, G20 Hybrid, G30 (also Edge, Verge, Hybrid), G32 Pro, G35, G35+, G40, G40+, G40 Hybrid, G40 Hybrid+, G50, G50 Hybrid |
 | X | X8, X8 Hybrid, X8 Pro Hybrid, X8 Pro SES, X9 Pro, X10 Pro Omni |
 | L | L35 Hybrid, L50 SES, L60, L60 Hybrid, L60 SES, L60 Hybrid SES, L70 Hybrid, LR20, LR30 Hybrid, LR30 Hybrid+ |
 | Classic | 11S, 11S Plus, 15C, 15C Max, 25C, 25C Max, 30C, 30C Max, 35C |

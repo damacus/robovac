@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Home Assistant 2024.1.0 or later
+- A Home Assistant installation
 - A Eufy RoboVac with local network access
 - Your vacuum's local key and device ID
 
