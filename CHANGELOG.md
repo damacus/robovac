@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0](https://github.com/damacus/robovac/compare/v2.6.1...v2.7.0) (2026-12-29)
+
+
+### Features
+
+* add Arabic translation ([#683](https://github.com/damacus/robovac/issues/683)) ([fffb0b1](https://github.com/damacus/robovac/commit/fffb0b194af12722933358c2a4d4f0bbbe85b022))
+* **T2259:** expose fan speed select and cleaning stats for G32 Pro ([#699](https://github.com/damacus/robovac/issues/699)) ([3e25a40](https://github.com/damacus/robovac/commit/3e25a404958b777ba4b94ccf73d993009377b4ee))
+
+
+### Bug Fixes
+
+* **ci:** use Home Assistant's Bluetooth test dependencies ([#694](https://github.com/damacus/robovac/issues/694)) ([ae3cee3](https://github.com/damacus/robovac/commit/ae3cee336b04611c081c312c594c6ef3700c2858))
+* don't fail disconnect when closing raises the reset again ([#680](https://github.com/damacus/robovac/issues/680)) ([34cfb10](https://github.com/damacus/robovac/commit/34cfb10827592b2d208e57bb51d09bbc15db8c62))
+* gate Renovate automerge on age and CI ([915f10e](https://github.com/damacus/robovac/commit/915f10e06eda2eac52ae9449c5a44ad9c8e7b656))
+* inherit the full non-major policy from the central Renovate config ([#695](https://github.com/damacus/robovac/issues/695)) ([75aea2f](https://github.com/damacus/robovac/commit/75aea2f44e7f5c430a4b799683f3e5d761fd38bf))
+* **T2118:** report standby/returning states and send lowercase auto mode ([#672](https://github.com/damacus/robovac/issues/672)) ([3c2a995](https://github.com/damacus/robovac/commit/3c2a9954cd2922d07b5c659bb72d238f338c95f8))
+
+
+### Documentation
+
+* rework the README and link the documentation pages ([#698](https://github.com/damacus/robovac/issues/698)) ([c16da4f](https://github.com/damacus/robovac/commit/c16da4f730d8d351b29bea4225bed0bc82c9f287))
+
 ## [2.6.1](https://github.com/damacus/robovac/compare/v2.6.0...v2.6.1) (2026-12-07)
 
 
