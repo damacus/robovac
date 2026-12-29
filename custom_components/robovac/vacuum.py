@@ -1823,6 +1823,9 @@ class RoboVacEntity(StateVacuumEntity):
             # params {"direction": "forward"} (or "back", "left", "right")
             # and sends the raw device value from the model's DIRECTION map.
             direction = params.get("direction") if isinstance(params, dict) else params
+            # vacuum.send_command turns a bare value into a one-item list.
+            if isinstance(direction, list) and len(direction) == 1:
+                direction = direction[0]
             values = self.vacuum._get_command_values(RobovacCommand.DIRECTION) or {}
             raw = next(
                 (key for key in values if str(key).casefold() == str(direction).casefold()),
