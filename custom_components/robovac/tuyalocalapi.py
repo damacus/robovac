@@ -877,6 +877,7 @@ class TuyaDevice:
         self._listeners: dict[int, Union[Message, Exception, Semaphore]] = {}
         self._backoff = False
         self._queue_interval = INITIAL_QUEUE_TIME
+        self._queue_wakeup = asyncio.Event()
         self._failures = 0
 
         asyncio.create_task(self.process_queue())
@@ -939,8 +940,16 @@ class TuyaDevice:
                             self._failures, self._queue_interval
                         )
                     )
+                # A connection made by the failed send itself must not end the
+                # wait below, or a device that resets every write never backs off.
+                self._queue_wakeup.clear()
 
-        await asyncio.sleep(self._queue_interval)
+        # A new connection ends the wait early, see _reset_after_connect().
+        try:
+            await asyncio.wait_for(self._queue_wakeup.wait(), self._queue_interval)
+        except TimeoutError:
+            pass
+        self._queue_wakeup.clear()
         # After sleeping through the backoff period, allow pings to be
         # queued again so the next cycle can attempt a reconnection.
         if self._backoff:
@@ -958,6 +967,32 @@ class TuyaDevice:
             if item.expiry > now:
                 cleaned_queue.append(item)
         self._queue = cleaned_queue
+
+    def _error_dps(self) -> str:
+        """Return the DPS code that holds the error of this model."""
+        error_command = self.model_details.commands.get(RobovacCommand.ERROR, {})
+        return str(
+            error_command.get("code")
+            if isinstance(error_command, dict)
+            else error_command
+        )
+
+    def _reset_after_connect(self) -> None:
+        """End the backoff of an outage once the device is connected again.
+
+        Messages expire after 5 seconds, but the queue may be waiting up to 30
+        seconds in its backoff. Without waking it up, every status request can
+        expire before it is sent and the device never recovers.
+
+        The failure count is kept until a message is sent successfully, so that
+        another failure continues the backoff where it was.
+        """
+        self._backoff = False
+        self._queue_interval = INITIAL_QUEUE_TIME
+        self._queue_wakeup.set()
+        # Only this class sets the marker, so the device may never overwrite it.
+        if self._dps.get(self._error_dps()) == "CONNECTION_FAILED":
+            del self._dps[self._error_dps()]
 
     async def async_connect(self) -> None:
         """Connect to the device.
@@ -995,13 +1030,7 @@ class TuyaDevice:
                 timeout=self.timeout,
             )
         except (asyncio.TimeoutError, OSError) as e:
-            error_command = self.model_details.commands.get(RobovacCommand.ERROR, {})
-            error_dps = (
-                error_command.get("code")
-                if isinstance(error_command, dict)
-                else error_command
-            )
-            self._dps[str(error_dps)] = "CONNECTION_FAILED"
+            self._dps[self._error_dps()] = "CONNECTION_FAILED"
             raise ConnectionTimeoutException("Connection timed out: {}".format(e))
         self._connected = True
 
@@ -1019,6 +1048,8 @@ class TuyaDevice:
                 raise ConnectionFailedException(
                     "Session key negotiation failed: {}".format(e)
                 )
+
+        self._reset_after_connect()
 
         if self._ping_task is None:
             # Delay first ping to let initial data exchange complete
