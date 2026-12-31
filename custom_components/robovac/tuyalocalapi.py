@@ -1272,6 +1272,18 @@ class TuyaDevice:
 
         This method sets the state of the device.
         """
+        self._queue.append(self._build_set_message(dps))
+
+    async def async_set_immediately(self, dps: dict[str, Any]) -> None:
+        """Set the state of the device without going through the queue.
+
+        async_set only queues the message, and async_disable drops whatever is
+        still queued. Use this for a command that must go out before disabling.
+        """
+        await self._build_set_message(dps).async_send()
+
+    def _build_set_message(self, dps: dict[str, Any]) -> Message:
+        """Build the message that sets the given DPS values."""
         t = int(time.time())
         if self.version >= (3, 4):
             payload_dict: dict[str, Any] = {
@@ -1284,14 +1296,13 @@ class TuyaDevice:
             payload_dict = {"devId": self.device_id, "uid": "", "t": t, "dps": dps}
             cmd = Message.SET_COMMAND
         payload_bytes = json.dumps(payload_dict).encode("utf-8")
-        message = Message(
+        return Message(
             cmd,
             payload_bytes,
             encrypt=True,
             device=self,
             expect_response=False,
         )
-        self._queue.append(message)
 
     async def _async_request_dps_update(self, dps_ids: list[str] | None = None) -> None:
         """Request the device to send updated DPS values.

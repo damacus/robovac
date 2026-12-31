@@ -1,4 +1,4 @@
-"""Reported status transitions on the RoboVac 30C, X8 Hybrid and LR30 Hybrid+."""
+"""Reported status transitions on the RoboVac 30C, X8 Hybrid, LR30 Hybrid and LR30 Hybrid+."""
 
 from unittest.mock import patch
 
@@ -17,7 +17,7 @@ from homeassistant.const import (
 from custom_components.robovac.vacuum import RoboVacEntity
 
 
-@pytest.mark.parametrize("model", ["T2118", "T2181", "T2261"])
+@pytest.mark.parametrize("model", ["T2118", "T2181", "T2193", "T2261"])
 def test_translated_status_transitions(model: str) -> None:
     """Use the actual model translation of DPS 15, not raw device strings."""
     data = {
@@ -45,7 +45,7 @@ def test_translated_status_transitions(model: str) -> None:
         assert entity.activity == expected, (model, raw_status, entity.tuya_state)
 
 
-@pytest.mark.parametrize("model", ["T2118", "T2181", "T2261"])
+@pytest.mark.parametrize("model", ["T2118", "T2181", "T2193", "T2261"])
 def test_standby_without_pause_signal_remains_idle(model: str) -> None:
     data = {
         CONF_NAME: "Test vacuum",
