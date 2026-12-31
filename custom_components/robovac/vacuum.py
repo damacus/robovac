@@ -573,6 +573,8 @@ class RoboVacEntity(StateVacuumEntity):
             # robot heads back to its dock.
             if status in ("returning to dock", "recharge needed"):
                 return VacuumActivity.RETURNING
+            if status == "sleeping":
+                return VacuumActivity.IDLE
         if self._attr_tuya_state is None or self._attr_tuya_state == 0:
             if return_progress_activity is not None:
                 _LOGGER.debug(

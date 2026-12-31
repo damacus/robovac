@@ -3,6 +3,8 @@
 import pytest
 from unittest.mock import patch
 
+from homeassistant.components.vacuum import VacuumActivity
+
 from custom_components.robovac.robovac import RoboVac
 from custom_components.robovac.vacuums.base import RobovacCommand
 
@@ -95,3 +97,36 @@ def test_t2118_model_has_commands(mock_t2118_robovac) -> None:
     assert RobovacCommand.LOCATE in commands
     assert RobovacCommand.BATTERY in commands
     assert RobovacCommand.ERROR in commands
+
+
+def test_t2118_return_home_sends_boolean(mock_t2118_robovac) -> None:
+    """T2118 DPS 101 is a boolean, so "return" must be sent as True (GH-675)."""
+    assert mock_t2118_robovac.getRoboVacCommandValue(RobovacCommand.RETURN_HOME, "return") is True
+
+
+@pytest.mark.parametrize(
+    ("status", "activity"),
+    [
+        ("Running", VacuumActivity.CLEANING),
+        ("Returning to Dock", VacuumActivity.RETURNING),
+        ("Recharge needed", VacuumActivity.RETURNING),
+        ("Charging", VacuumActivity.DOCKED),
+        ("Completed", VacuumActivity.DOCKED),
+        ("Standby", VacuumActivity.IDLE),
+        ("Sleeping", VacuumActivity.IDLE),
+    ],
+)
+def test_t2118_every_translated_status_has_an_activity(
+    mock_t2118_robovac, status: str, activity: VacuumActivity
+) -> None:
+    """Each translated STATUS name maps to an activity, so none falls back to cleaning."""
+    mapping = mock_t2118_robovac.getRoboVacActivityMapping()
+    assert mapping is not None
+    assert mapping[status] == activity
+
+
+def test_t2118_status_values_are_all_in_the_activity_mapping(mock_t2118_robovac) -> None:
+    """A new STATUS value cannot be added without deciding its activity."""
+    mapping = mock_t2118_robovac.getRoboVacActivityMapping()
+    status_values = mock_t2118_robovac.model_details.commands[RobovacCommand.STATUS]["values"]
+    assert set(status_values.values()) <= set(mapping)

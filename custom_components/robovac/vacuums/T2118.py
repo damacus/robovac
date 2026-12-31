@@ -1,6 +1,6 @@
 """RoboVac 30C (T2118)"""
 
-from homeassistant.components.vacuum import VacuumEntityFeature
+from homeassistant.components.vacuum import VacuumActivity, VacuumEntityFeature
 from .base import RoboVacEntityFeature, RobovacCommand, RobovacModelDetails
 
 
@@ -18,6 +18,17 @@ class T2118(RobovacModelDetails):
         | VacuumEntityFeature.STOP
     )
     robovac_features = RoboVacEntityFeature.EDGE | RoboVacEntityFeature.SMALL_ROOM
+    # Keys are the translated STATUS names below. Without this, names the generic
+    # fallback does not know ("Returning to Dock", "Standby") show as cleaning.
+    activity_mapping = {
+        "Running": VacuumActivity.CLEANING,
+        "Returning to Dock": VacuumActivity.RETURNING,
+        "Recharge needed": VacuumActivity.RETURNING,
+        "Charging": VacuumActivity.DOCKED,
+        "Completed": VacuumActivity.DOCKED,
+        "Standby": VacuumActivity.IDLE,
+        "Sleeping": VacuumActivity.IDLE,
+    }
     commands = {
         RobovacCommand.START_PAUSE: {
             "code": 2,
@@ -56,6 +67,9 @@ class T2118(RobovacModelDetails):
         },
         RobovacCommand.RETURN_HOME: {
             "code": 101,
+            # DPS 101 is a boolean on this model; without a value the text
+            # "return" is sent and the vacuum ignores it
+            "values": {"return": True},
         },
         RobovacCommand.FAN_SPEED: {
             "code": 102,
