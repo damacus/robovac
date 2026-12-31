@@ -186,6 +186,7 @@ async def async_setup_entry(
         if (
             RobovacCommand.CLEAN_PARAM in commands
             and not getattr(model_class, "expose_config_entities", False)
+            and not getattr(model_class, "expose_clean_type_select", False)
         ):
             dps = str(commands[RobovacCommand.CLEAN_PARAM]["code"])
             entities.append(RobovacCleanTypeSensor(item, dps))

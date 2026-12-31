@@ -190,7 +190,7 @@ async def test_async_start_ignores_unmapped_t2267_start_pause(
 async def test_async_start_sends_t2080a_start_dps(
     mock_vacuum_data,
 ) -> None:
-    """Test S1 Pro starts through DPS 160 instead of ignored standard codes."""
+    """S1 Pro starts through mode control, without triggering Find Robot."""
     with patch("custom_components.robovac.robovac.TuyaDevice.__init__", return_value=None):
         robovac = RoboVac(
             model_code="T2080A",
@@ -205,7 +205,7 @@ async def test_async_start_sends_t2080a_start_dps(
         entity = RoboVacEntity(t2080a_data)
         await entity.async_start()
 
-        robovac.async_set.assert_called_once_with({"160": True})
+        robovac.async_set.assert_awaited_once_with({"152": "BBoCCAE="})
 
 
 @pytest.mark.asyncio

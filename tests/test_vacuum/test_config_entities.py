@@ -100,8 +100,8 @@ async def test_other_clean_param_models_keep_clean_type_diagnostic_sensor(hass: 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["T2080A", "T2080A product suffix"])
-async def test_t2080a_only_creates_battery_auxiliary_entity(hass: HomeAssistant, model: str) -> None:
-    """T2080A must not inherit T2080-only diagnostics or controls."""
+async def test_t2080a_creates_battery_and_supported_selects(hass: HomeAssistant, model: str) -> None:
+    """T2080A exposes suction and modes without inheriting unrelated controls."""
     entry = SimpleNamespace(data={CONF_VACS: {"vacuum": _vacuum_config(model)}})
     sensor_entities = []
     select_entities = []
@@ -112,5 +112,7 @@ async def test_t2080a_only_creates_battery_auxiliary_entity(hass: HomeAssistant,
     await async_setup_switch_entry(None, entry, switch_entities.extend)
 
     assert [entity.name for entity in sensor_entities] == ["Battery"]
-    assert select_entities == []
+    assert [entity.name for entity in select_entities] == ["Fan speed", "Clean type"]
+    assert select_entities[0].options == ["Quiet", "Standard", "Turbo", "Max"]
+    assert select_entities[1].options == ["Vacuum only", "Vacuum and mop"]
     assert switch_entities == []
