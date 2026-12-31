@@ -15,9 +15,14 @@ from homeassistant.const import (
     CONF_MAC,
     CONF_MODEL,
     CONF_NAME,
+    Platform,
 )
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.robovac.const import CONF_VACS, DOMAIN
 from custom_components.robovac.proto_decode import decode_clean_param_response
 from custom_components.robovac.robovac import RoboVac
 from custom_components.robovac.vacuum import RoboVacEntity
@@ -850,3 +855,97 @@ async def test_async_will_remove_from_hass(mock_robovac, mock_vacuum_data) -> No
 
         # Assert
         mock_robovac.async_disable.assert_called_once()
+
+
+def _t2118_entity(mock_vacuum_data):
+    with patch("custom_components.robovac.robovac.TuyaDevice.__init__", return_value=None):
+        robovac = RoboVac(
+            model_code="T2118",
+            device_id="test_id",
+            host="192.168.1.100",
+            local_key="test_key",
+        )
+    robovac.async_set = AsyncMock(return_value=True)
+    data = {
+        **mock_vacuum_data,
+        CONF_MODEL: "T2118",
+        CONF_DESCRIPTION: "RoboVac 30C",
+    }
+    with patch("custom_components.robovac.vacuum.RoboVac", return_value=robovac):
+        entity = RoboVacEntity(data)
+    return entity, robovac
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"direction": "forward"}, "forward"),
+        ({"direction": "Back"}, "back"),
+        ({"direction": "LEFT"}, "left"),
+        ("right", "right"),
+        (["right"], "right"),
+    ],
+)
+async def test_async_send_command_direction(mock_vacuum_data, params, expected) -> None:
+    """Direction sends the raw device value (as the 30C reports on DPS 3)."""
+    entity, robovac = _t2118_entity(mock_vacuum_data)
+
+    await entity.async_send_command("direction", params)
+
+    robovac.async_set.assert_called_once_with({"3": expected})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "params",
+    [{"direction": "up"}, {}, None, ["up"], [], ["forward", "back"]],
+)
+async def test_async_send_command_direction_rejects_unknown(mock_vacuum_data, params) -> None:
+    entity, robovac = _t2118_entity(mock_vacuum_data)
+
+    with pytest.raises(HomeAssistantError, match="does not support direction"):
+        await entity.async_send_command("direction", params)
+
+    robovac.async_set.assert_not_called()
+
+
+@pytest.mark.parametrize("params", ["forward", ["forward"], {"direction": "forward"}])
+async def test_send_command_direction_service(
+    hass: HomeAssistant, mock_vacuum_data, params
+) -> None:
+    """Home Assistant's service schema wraps a bare direction in a list."""
+    robot_data = {
+        **mock_vacuum_data,
+        CONF_MODEL: "T2118",
+        CONF_ACCESS_TOKEN: "0123456789abcdef",
+    }
+    assert await async_setup_component(hass, "homeassistant", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_VACS: {robot_data[CONF_ID]: robot_data}}
+    )
+    entry.add_to_hass(hass)
+
+    with (
+        patch("custom_components.robovac.TuyaLocalDiscovery.start"),
+        patch("custom_components.robovac.PLATFORMS", [Platform.VACUUM]),
+        patch.object(RoboVac, "process_queue"),
+        patch.object(RoboVac, "async_get", new_callable=AsyncMock),
+        patch.object(RoboVac, "async_set", new_callable=AsyncMock) as send,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        await hass.services.async_call(
+            "vacuum",
+            "send_command",
+            {
+                "entity_id": "vacuum.test_robovac",
+                "command": "direction",
+                "params": params,
+            },
+            blocking=True,
+        )
+
+        send.assert_called_once_with({"3": "forward"})
+        assert await hass.config_entries.async_unload(entry.entry_id)
